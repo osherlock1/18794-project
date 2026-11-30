@@ -9,3 +9,6 @@ notes.txt
 .DS_Store
 wandb/
 weights/
+18794_Mid_Semester_Report.pdf
+*.pt
+*.onnx

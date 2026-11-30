@@ -76,3 +76,4 @@ urllib3
 wcwidth
 webencodings
 wandb
+scikit-learn

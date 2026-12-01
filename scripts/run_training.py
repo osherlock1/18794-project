@@ -6,12 +6,13 @@ import wandb
 import yaml
 from torch.utils.data import DataLoader, random_split
 
-from src.datasets import ASLDataset
+from src.datasets import ASLDataset, PopSignDataset
 from src.models import CNNBase, CNNTransformer
 from src.training import evaluate_accuracy, train
 
 BASE_PATH = Path(__file__).parent.parent
-DATASET_PATH = BASE_PATH / "data" / "asl-signs" / "cleaned"
+DATA_PATH = BASE_PATH / "data"
+DATASET_PATH = DATA_PATH / "asl-signs" / "cleaned"
 CONFIG_PATH = BASE_PATH / "configs"
 WEIGHTS_PATH = BASE_PATH / "weights"
 
@@ -42,14 +43,6 @@ def main():
 
     wandb.init(project="asl-signs", name=args.config.stem, config=config)
 
-    dataset = ASLDataset(DATASET_PATH, sequence_file_name=config["data_file_name"])
-
-    data_frames = dataset.sequences.shape[1]
-    if data_frames != config["n_frames"]:
-        raise ValueError(
-            f"Config n_frames is {config['n_frames']} but {config['data_file_name']} has {data_frames} frames"
-        )
-
     if config["device"] == "mps":
         device = "mps" if torch.mps.is_available() else "cpu"
 
@@ -67,40 +60,50 @@ def main():
 
     print(f"Device being used: {device}")
 
-    train_size = int(0.8 * len(dataset))
-    val_size = int(0.1 * len(dataset))
-    test_size = len(dataset) - train_size - val_size
+    if config.get("dataset") == "popsign":
+        data_dir = DATA_PATH / config["data_dir"]
+        popsign_kwargs = dict(n_frames=config["n_frames"], groups=config["groups"])
+        train_dataset, val_dataset, test_dataset = (
+            PopSignDataset(data_dir, split, **popsign_kwargs)
+            for split in ("train", "val", "test")
+        )
+        in_dim = train_dataset.n_features
+    else:
+        dataset = ASLDataset(DATASET_PATH, sequence_file_name=config["data_file_name"])
 
-    print(f"Train Size: {train_size}, Val Size: {val_size}, Test Size: {test_size}")
+        data_frames = dataset.sequences.shape[1]
+        if data_frames != config["n_frames"]:
+            raise ValueError(
+                f"Config n_frames is {config['n_frames']} but {config['data_file_name']} has {data_frames} frames"
+            )
 
-    train_dataset, val_dataset, test_dataset = random_split(
-        dataset,
-        [train_size, val_size, test_size],
-        generator=torch.Generator().manual_seed(config["seed"]),
+        train_size = int(0.8 * len(dataset))
+        val_size = int(0.1 * len(dataset))
+        test_size = len(dataset) - train_size - val_size
+
+        train_dataset, val_dataset, test_dataset = random_split(
+            dataset,
+            [train_size, val_size, test_size],
+            generator=torch.Generator().manual_seed(config["seed"]),
+        )
+        in_dim = dataset.sequences.shape[2]
+
+    print(
+        f"Train Size: {len(train_dataset)}, Val Size: {len(val_dataset)}, Test Size: {len(test_dataset)}"
     )
 
-    train_loader = DataLoader(
-        train_dataset,
+    num_workers = config.get("num_workers", 0)
+    loader_kwargs = dict(
         batch_size=config["batch_size"],
-        shuffle=True,
-        num_workers=0,
+        num_workers=num_workers,
+        pin_memory=(device == "cuda"),
+        persistent_workers=num_workers > 0,
     )
+    train_loader = DataLoader(train_dataset, shuffle=True, **loader_kwargs)
+    val_loader = DataLoader(val_dataset, shuffle=False, **loader_kwargs)
+    test_loader = DataLoader(test_dataset, shuffle=False, **loader_kwargs)
 
-    val_loader = DataLoader(
-        val_dataset,
-        batch_size=config["batch_size"],
-        shuffle=False,
-        num_workers=0,
-    )
-
-    test_loader = DataLoader(
-        test_dataset,
-        batch_size=config["batch_size"],
-        shuffle=False,
-        num_workers=0,
-    )
-
-    model = MODELS[config["model"]](n_frames=config["n_frames"])
+    model = MODELS[config["model"]](n_frames=config["n_frames"], in_dim=in_dim)
 
     optimizer_config = dict(config["optimizer"])
     optimizer_class = OPTIMIZERS[optimizer_config.pop("name")]
@@ -112,7 +115,9 @@ def main():
 
     WEIGHTS_PATH.mkdir(exist_ok=True)
     checkpoint_path = WEIGHTS_PATH / f"{args.config.stem}_{wandb.run.id}_best.pt"
-    best_val_acc = 0.0
+    best_val_acc = (
+        -1.0
+    )  # below any accuracy, so the first epoch always saves a checkpoint
 
     def on_epoch_end(metrics):
         nonlocal best_val_acc

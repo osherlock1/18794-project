@@ -3,12 +3,12 @@ from torch import nn
 
 
 class CNNBase(nn.Module):
-    def __init__(self, n_frames=64):
+    def __init__(self, n_frames=64, in_dim=1086):
         super().__init__()
 
         self.features = nn.Sequential(
             nn.Conv1d(
-                in_channels=1086, out_channels=192, kernel_size=17, stride=1, padding=8
+                in_channels=in_dim, out_channels=192, kernel_size=17, stride=1, padding=8
             ),
             nn.LeakyReLU(negative_slope=0.01),
             nn.Conv1d(
@@ -40,12 +40,12 @@ class CNNBase(nn.Module):
 
 
 class CNNEmbedder(nn.Module):
-    def __init__(self):
+    def __init__(self, in_dim=150):
         super().__init__()
 
         self.features = nn.Sequential(
             nn.Conv1d(
-                in_channels=150, out_channels=192, kernel_size=5, stride=1, padding=2
+                in_channels=in_dim, out_channels=192, kernel_size=5, stride=1, padding=2
             ),
             nn.LeakyReLU(negative_slope=0.01),
             nn.Conv1d(
@@ -61,10 +61,10 @@ class CNNEmbedder(nn.Module):
 
 
 class CNNTransformer(nn.Module):
-    def __init__(self, n_frames=64):
+    def __init__(self, n_frames=64, in_dim=150):
         super().__init__()
 
-        self.embedder = CNNEmbedder()
+        self.embedder = CNNEmbedder(in_dim)
 
         self.position = nn.Parameter(torch.randn(1, n_frames // 2, 192) * 0.02)
 

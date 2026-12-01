@@ -104,6 +104,7 @@ class PopSignDataset(Dataset):
         if unknown:
             raise ValueError(f"Unknown landmark groups {unknown}; available: {list(available)}")
         self.idx = np.concatenate([np.arange(*available[g]) for g in groups])
+        self.part_dims = [len(np.arange(*available[g])) * 2 for g in groups]  # features per group, in order
 
         self.data = _load_selected(data_dir / "landmarks.npy", self.idx)
 

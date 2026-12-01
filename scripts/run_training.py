@@ -7,7 +7,7 @@ import yaml
 from torch.utils.data import DataLoader, random_split
 
 from src.datasets import ASLDataset, PopSignDataset
-from src.models import CNNBase, CNNTransformer
+from src.models import CNNBase, CNNPartTransformer, CNNTransformer
 from src.training import evaluate_accuracy, train
 
 BASE_PATH = Path(__file__).parent.parent
@@ -16,7 +16,11 @@ DATASET_PATH = DATA_PATH / "asl-signs" / "cleaned"
 CONFIG_PATH = BASE_PATH / "configs"
 WEIGHTS_PATH = BASE_PATH / "weights"
 
-MODELS = {"CNNTransformer": CNNTransformer, "CNNBase": CNNBase}
+MODELS = {
+    "CNNTransformer": CNNTransformer,
+    "CNNBase": CNNBase,
+    "CNNPartTransformer": CNNPartTransformer,
+}
 
 OPTIMIZERS = {
     "sgd": torch.optim.SGD,
@@ -103,7 +107,13 @@ def main():
     val_loader = DataLoader(val_dataset, shuffle=False, **loader_kwargs)
     test_loader = DataLoader(test_dataset, shuffle=False, **loader_kwargs)
 
-    model = MODELS[config["model"]](n_frames=config["n_frames"], in_dim=in_dim)
+    model_class = MODELS[config["model"]]
+    model_kwargs = dict(n_frames=config["n_frames"], in_dim=in_dim)
+    if getattr(model_class, "needs_part_dims", False):
+        if config.get("dataset") != "popsign":
+            raise ValueError(f"{config['model']} needs body-part groups; use dataset: popsign")
+        model_kwargs["part_dims"] = train_dataset.part_dims
+    model = model_class(**model_kwargs)
 
     optimizer_config = dict(config["optimizer"])
     optimizer_class = OPTIMIZERS[optimizer_config.pop("name")]

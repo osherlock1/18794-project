@@ -1,0 +1,20 @@
+dataset: popsign
+data_dir: popsign_dataset              
+groups: [left_hand, pose, right_hand]  
+n_frames: 64                           
+
+model: 'CNNPartTransformer' # match with the keys in MODELS in run_training.py (this goes for optimizer and criterion)
+device: 'auto'
+batch_size: 64
+epochs: 50
+seed: 42
+num_workers: 4
+
+optimizer:
+  name: adamw
+  lr: 1.0e-3
+  weight_decay: 0.01
+
+criterion:
+  name: cross_entropy
+  label_smoothing: 0.1

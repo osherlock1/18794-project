@@ -1,0 +1,13 @@
+{
+  "id": "osherlock1/asl-train",
+  "title": "asl-train",
+  "code_file": "kaggle_launch.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": ["tait3r/popsign-asl-landmarks"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

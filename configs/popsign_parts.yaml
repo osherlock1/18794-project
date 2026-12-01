@@ -9,10 +9,11 @@ batch_size: 64
 epochs: 50
 seed: 42
 num_workers: 4
+grad_clip: 1.0
 
 optimizer:
   name: adamw
-  lr: 1.0e-3
+  lr: 3.0e-4
   weight_decay: 0.01
 
 criterion:

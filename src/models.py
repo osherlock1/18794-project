@@ -114,6 +114,7 @@ class FactorizedBlock(nn.Module):
                 dim_feedforward=dim_feedforward,
                 dropout=dropout,
                 batch_first=True,
+                norm_first=True,  # pre-norm: LayerNorm before attention / feed-forward, more stable to train
             )
 
         self.temporal = layer()  # tokens = T frames of one part
@@ -151,6 +152,7 @@ class CNNPartTransformer(nn.Module):
         self.part_emb = nn.Parameter(torch.randn(1, len(self.part_dims), 1, 192) * 0.02)
 
         self.blocks = nn.ModuleList(FactorizedBlock(d=192) for _ in range(n_blocks))
+        self.final_norm = nn.LayerNorm(192)  # pre-norm blocks leave the output unnormalized
 
         self.classifier = nn.Sequential(
             nn.Dropout(0.2),
@@ -178,5 +180,6 @@ class CNNPartTransformer(nn.Module):
         for block in self.blocks:
             x = block(x)
 
+        x = self.final_norm(x)
         x = x.mean(dim=(1, 2))  # average over parts and time
         return self.classifier(x)

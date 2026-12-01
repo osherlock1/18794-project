@@ -156,6 +156,7 @@ def main():
         epochs=config["epochs"],
         device=device,
         on_epoch_end=on_epoch_end,
+        grad_clip=config.get("grad_clip"),  # None (no clipping) if not in the config
     )
 
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)

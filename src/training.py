@@ -1,3 +1,5 @@
+import math
+
 import torch
 from tqdm.auto import tqdm
 
@@ -46,6 +48,7 @@ def train(
     epochs,
     device,
     on_epoch_end=None,
+    grad_clip=None,
 ):
     train_losses = []
     val_losses = []
@@ -65,6 +68,8 @@ def train(
             outputs = model.forward(inputs)
             loss = criterion(outputs, labels)
             loss.backward()
+            if grad_clip is not None:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
             optimizer.step()
 
             running_loss += loss.item()
@@ -74,6 +79,10 @@ def train(
         train_loss = running_loss / len(trainloader)
         train_losses.append(train_loss)
         print(f"Epoch {epoch + 1}/{epochs} - Train Loss: {train_loss}")
+        if not math.isfinite(train_loss):
+            raise RuntimeError(
+                f"Train loss is {train_loss} in epoch {epoch + 1}; training diverged, stopping"
+            )
 
         train_accuracy = (running_correct / running_total) * 100
         print(f"Epoch {epoch + 1}/{epochs} - Train Accuracy: {train_accuracy:.2f}%")

@@ -12,3 +12,4 @@ weights/
 18794_Mid_Semester_Report.pdf
 *.pt
 *.onnx
+kaggle_output/

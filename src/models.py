@@ -151,13 +151,16 @@ class CNNPartTransformer(nn.Module):
         self.position = nn.Parameter(torch.randn(1, 1, n_frames // 2, 192) * 0.02)
         self.part_emb = nn.Parameter(torch.randn(1, len(self.part_dims), 1, 192) * 0.02)
 
-        self.blocks = nn.ModuleList(FactorizedBlock(d=192) for _ in range(n_blocks))
+        self.blocks = nn.ModuleList(self.make_block() for _ in range(n_blocks))
         self.final_norm = nn.LayerNorm(192)  # pre-norm blocks leave the output unnormalized
 
         self.classifier = nn.Sequential(
             nn.Dropout(0.2),
             nn.Linear(192, 250),
         )
+
+    def make_block(self):
+        return FactorizedBlock(d=192)
 
     def forward(self, x):
         parts = torch.split(x, self.part_dims, dim=-1)  # P tensors of (B, T, part_dim)
@@ -183,3 +186,69 @@ class CNNPartTransformer(nn.Module):
         x = self.final_norm(x)
         x = x.mean(dim=(1, 2))  # average over parts and time
         return self.classifier(x)
+
+
+class CrossPartBlock(nn.Module):
+    """Temporal self-attention within each part, then true cross-attention between parts.
+
+    In the cross step each part p is updated with its own attention module: queries come from part p's tokens,
+    keys / values from the tokens of all the *other* parts at all time steps. So the left hand at frame 5 can
+    look directly at the right hand at frame 20. All parts are updated from the same input (no part sees
+    another part's already-updated tokens). Then a feed-forward layer. Pre-norm throughout.
+
+    Input / output: (B, P, T, d).
+    """
+
+    def __init__(self, n_parts, d=192, nhead=4, dim_feedforward=384, dropout=0.2):
+        super().__init__()
+
+        self.temporal = nn.TransformerEncoderLayer(
+            d_model=d,
+            nhead=nhead,
+            dim_feedforward=dim_feedforward,
+            dropout=dropout,
+            batch_first=True,
+            norm_first=True,
+        )
+
+        # one cross-attention module (and query norm) per part: each part asks its own questions
+        self.norm_q = nn.ModuleList(nn.LayerNorm(d) for _ in range(n_parts))
+        self.norm_kv = nn.LayerNorm(d)
+        self.cross = nn.ModuleList(
+            nn.MultiheadAttention(d, nhead, dropout=dropout, batch_first=True) for _ in range(n_parts)
+        )
+        self.cross_drop = nn.Dropout(dropout)
+
+        self.norm_ff = nn.LayerNorm(d)
+        self.ff = nn.Sequential(
+            nn.Linear(d, dim_feedforward),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(dim_feedforward, d),
+            nn.Dropout(dropout),
+        )
+
+    def forward(self, x):
+        B, P, T, d = x.shape
+
+        x = self.temporal(x.reshape(B * P, T, d)).reshape(B, P, T, d)
+
+        kv_all = self.norm_kv(x)
+        updated = []
+        for p in range(P):
+            q = self.norm_q[p](x[:, p])  # (B, T, d): this part
+            others = [i for i in range(P) if i != p]
+            kv = kv_all[:, others].reshape(B, (P - 1) * T, d)  # (B, (P-1)*T, d): every other part, every frame
+            y, _ = self.cross[p](q, kv, kv, need_weights=False)
+            updated.append(x[:, p] + self.cross_drop(y))
+        x = torch.stack(updated, dim=1)
+
+        return x + self.ff(self.norm_ff(x))
+
+
+class CNNCrossTransformer(CNNPartTransformer):
+    """CNNPartTransformer with CrossPartBlock: real cross-attention (Q from one part, K/V from the others)
+    instead of self-attention over the P part tokens at each frame. Same input, embedders, and readout."""
+
+    def make_block(self):
+        return CrossPartBlock(n_parts=len(self.part_dims), d=192)

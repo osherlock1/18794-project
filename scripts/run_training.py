@@ -7,7 +7,7 @@ import yaml
 from torch.utils.data import DataLoader, random_split
 
 from src.datasets import ASLDataset, PopSignDataset
-from src.models import CNNBase, CNNPartTransformer, CNNTransformer
+from src.models import CNNBase, CNNCrossTransformer, CNNPartTransformer, CNNTransformer
 from src.training import evaluate_accuracy, train
 
 BASE_PATH = Path(__file__).parent.parent
@@ -20,6 +20,7 @@ MODELS = {
     "CNNTransformer": CNNTransformer,
     "CNNBase": CNNBase,
     "CNNPartTransformer": CNNPartTransformer,
+    "CNNCrossTransformer": CNNCrossTransformer,
 }
 
 OPTIMIZERS = {

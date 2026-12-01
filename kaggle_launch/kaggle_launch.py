@@ -14,7 +14,7 @@ except ImportError:
 
 # ------------------------------------------------------------------------------------------- settings
 REPO_URL = "https://github.com/osherlock1/18794-project.git"
-BRANCH = "omalley/update-training-pipeline"
+BRANCH = "omalley/update-baseline"
 BASE_CONFIG = "popsign.yaml"  # config in configs/ to start from
 RUN_NAME = "kaggle-run-test"  # becomes the config file name and the wandb run name
 OVERRIDES = {"device": "cuda"}

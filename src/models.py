@@ -61,7 +61,7 @@ class CNNEmbedder(nn.Module):
 
 
 class CNNTransformer(nn.Module):
-    def __init__(self, n_frames=64, in_dim=150):
+    def __init__(self, n_frames=64, in_dim=150, pooling="mean"):
         super().__init__()
 
         self.embedder = CNNEmbedder(in_dim)
@@ -83,6 +83,11 @@ class CNNTransformer(nn.Module):
             nn.Linear(192, 250),
         )
 
+        if pooling not in {"mean", "max", "attention"}:
+            raise ValueError("pooling must be mean, max, or attention")
+        self.pooling = pooling
+        self.pool_score = nn.Linear(192, 1, bias=False) if pooling == "attention" else None
+
     def forward(self, x):
         x = x.transpose(1, 2)
         x = self.embedder.features(x)
@@ -94,5 +99,11 @@ class CNNTransformer(nn.Module):
 
         x = x + self.position[:, :time_steps]
         x = self.encoder(x)
-        x = x.mean(dim=1)
+        if self.pooling == "max":
+            x = x.amax(dim=1)
+        elif self.pooling == "attention":
+            weights = self.pool_score(x).softmax(dim=1)
+            x = (x * weights).sum(dim=1)
+        else:
+            x = x.mean(dim=1)
         return self.classifier(x)

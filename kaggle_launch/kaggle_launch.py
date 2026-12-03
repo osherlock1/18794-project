@@ -1,7 +1,8 @@
-import glob
 import os
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 import pandas as pd
 import torch
@@ -14,13 +15,12 @@ except ImportError:
 
 # ------------------------------------------------------------------------------------------- settings
 REPO_URL = "https://github.com/osherlock1/18794-project.git"
-BRANCH = "omalley/update-training-pipeline"
+BRANCH = os.environ.get("ASL_REPO_BRANCH", "main")
 BASE_CONFIG = "popsign.yaml"  # config in configs/ to start from
-RUN_NAME = "kaggle-run-test"  # becomes the config file name and the wandb run name
+RUN_NAME = "popsign"  # becomes the config file name and the wandb run name
+ABLATION = os.environ.get("ASL_ABLATION", "baseline")
 OVERRIDES = {"device": "cuda"}
-DATA_LINK_NAME = "popsign_dataset"
-
-REPO = "/tmp/18794-project"
+REPO = os.path.join(tempfile.mkdtemp(prefix="asl-kaggle-"), "18794-project")
 OUT = "/kaggle/working"
 
 
@@ -37,27 +37,21 @@ if not torch.cuda.is_available():
 print("GPU:", torch.cuda.get_device_name(0), flush=True)
 
 # ------------------------------------------------------------------------------------------- code
-if not os.path.isdir(REPO):
-    run("git", "clone", "--depth", "1", "--branch", BRANCH, REPO_URL, REPO)
+run("git", "clone", "--depth", "1", "--branch", BRANCH, REPO_URL, REPO)
 run("git", "-C", REPO, "log", "--oneline", "-1")
 run(sys.executable, "-m", "pip", "install", "-q", "-e", REPO, "wandb", "pyyaml")
 
 # ------------------------------------------------------------------------------------------- data
+kaggle_input = Path("/kaggle/input")
 hits = [
-    os.path.dirname(p)
-    for p in glob.glob("/kaggle/input/**/meta.csv", recursive=True)
-    if os.path.exists(os.path.join(os.path.dirname(p), "landmarks.npy"))
+    p for p in kaggle_input.rglob("popsign-asl-landmarks")
+    if all((p / filename).is_file() for filename in
+           ("landmarks.npy", "meta.csv", "selected_landmarks.json"))
 ]
-if not hits:
-    raise SystemExit(
-        f"Dataset not attached (no landmarks.npy + meta.csv); /kaggle/input has {os.listdir('/kaggle/input')}"
-    )
-data_path = hits[0]
-os.makedirs(f"{REPO}/data", exist_ok=True)
-link = f"{REPO}/data/{DATA_LINK_NAME}"
-if not os.path.islink(link):
-    os.symlink(data_path, link)
-print(link, "->", data_path, flush=True)
+if len(hits) != 1:
+    raise SystemExit("Attach tait3r/popsign-asl-landmarks (47 Signers) to the Kaggle notebook.")
+data_path = str(hits[0])
+print("PopSign dataset:", data_path, flush=True)
 
 meta = pd.read_csv(f"{data_path}/meta.csv")
 summary = meta.groupby("split").agg(
@@ -98,6 +92,7 @@ print(yaml.safe_dump(cfg, sort_keys=False), flush=True)
 try:
     if UserSecretsClient is None:
         raise RuntimeError("kaggle_secrets not available (not running on Kaggle)")
+    os.environ.setdefault("WANDB_ENTITY", "osherlock-carnegie-mellon-university")
     os.environ["WANDB_API_KEY"] = UserSecretsClient().get_secret("WANDB_API_KEY")
 except Exception as e:
     print(
@@ -107,4 +102,5 @@ except Exception as e:
     os.environ["WANDB_MODE"] = "offline"
 
 # ------------------------------------------------------------------------------------------- train
-run(sys.executable, "-u", "scripts/run_training.py", "--config", config_name, cwd=REPO)
+run(sys.executable, "-u", "scripts/run_training.py", "--config", config_name,
+    "--ablation", ABLATION, "--data-dir", data_path, cwd=REPO)

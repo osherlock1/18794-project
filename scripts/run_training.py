@@ -46,8 +46,6 @@ def main():
     with open(CONFIG_PATH / args.config, "r") as f:
         config = yaml.safe_load(f)
 
-    wandb.init(project="asl-signs", name=args.config.stem, config=config)
-
     if config["device"] == "mps":
         device = "mps" if torch.mps.is_available() else "cpu"
 
@@ -62,6 +60,16 @@ def main():
             device = "cpu"
     else:
         device = "cpu"
+
+    # final model (notebooks/final-model.ipynb): its own data pipeline and training loop
+    if config.get("pipeline") == "part_attention":
+        from src.part_attention_training import run
+
+        run(config, run_name=args.config.stem, data_dir=DATA_PATH / config["data_dir"],
+            weights_dir=WEIGHTS_PATH, device=device)
+        return
+
+    wandb.init(project="asl-signs", name=args.config.stem, config=config)
 
     print(f"Device being used: {device}")
 

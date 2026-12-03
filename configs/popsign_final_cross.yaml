@@ -1,0 +1,37 @@
+# Final model (notebooks/final-model.ipynb) with true cross-attention between parts.
+# Runs through scripts/run_training.py -> src/part_attention_training.py (pipeline: part_attention).
+# Same training recipe as the notebook; set cross_mode: self for the notebook's original model.
+pipeline: part_attention
+data_dir: popsign_dataset              # under data/; colab_launch symlinks the Kaggle download here
+
+model: PartAttentionModel
+cross_mode: cross                      # cross: Q from one part, K/V from the other parts | self: notebook block
+model_args:
+  d: 192
+  n_heads: 4
+  n_blocks: 3
+  dropout: 0.2
+  drop_path: 0.1
+
+device: auto
+seed: 42
+epochs: 300
+batch_size: 128
+num_workers: 2
+compile: true                          # torch.compile, CUDA only
+resume: true                           # continue from weights/<run name>_last.pt if it exists
+
+optimizer:
+  name: adamw
+  lr: 1.0e-3
+  weight_decay: 0.1
+
+scheduler:
+  pct_start: 0.1                       # OneCycleLR warm-up fraction
+
+criterion:
+  name: cross_entropy
+  label_smoothing: 0.1
+
+grad_clip: 1.0
+ema_decay: 0.999

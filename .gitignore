@@ -13,3 +13,4 @@ weights/
 *.pt
 *.onnx
 kaggle_output/
+*.zip

@@ -14,3 +14,5 @@ weights/
 *.onnx
 kaggle_output/
 *.zip
+figures/
+temp_respot.tex

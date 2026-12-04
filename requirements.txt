@@ -77,3 +77,5 @@ wcwidth
 webencodings
 wandb
 scikit-learn
+mediapipe
+opencv-contrib-python

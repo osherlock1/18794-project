@@ -1,3 +1,4 @@
+# Python 3.9-3.12 required: mediapipe==0.10.21 (used by demo_code) has no wheels for 3.13
 appnope
 asttokens
 attrs
@@ -79,3 +80,5 @@ wandb
 scikit-learn
 mediapipe==0.10.21
 opencv-contrib-python
+streamlit
+streamlit-webrtc

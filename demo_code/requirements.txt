@@ -1,5 +1,0 @@
-# Python 3.9-3.12 (mediapipe 0.10.21 has no wheels for 3.13)
-torch>=2.1
-numpy>=1.24,<2            # mediapipe 0.10.21 requires numpy < 2
-mediapipe==0.10.21        # keeps the legacy mp.solutions.holistic API the demo uses
-opencv-contrib-python>=4.8,<5   # mediapipe already depends on this; don't also install opencv-python
